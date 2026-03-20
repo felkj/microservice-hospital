@@ -1,0 +1,323 @@
+services:
+
+  mysql-exames-consultas:
+    image: mysql:8.0
+    container_name: mysql-exames-consultas
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: exames_consultas_db
+      MYSQL_USER: echospitalar
+      MYSQL_PASSWORD: pshospitalar123
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-exames-consultas-data:/var/lib/mysql
+    networks:
+      ms.hospitalar:
+
+  mysql-doencas-sintomas:
+    image: mysql:8.0
+    container_name: mysql-doencas-sintomas
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: exames_doenca_db
+      MYSQL_USER: rdoencasintomaexame
+      MYSQL_PASSWORD: pshospitalar123
+    ports:
+      - "3311:3306"
+    volumes:
+      - mysql-doencas-sintomas-data:/var/lib/mysql
+    networks:
+      ms.hospitalar:
+
+  mysql-clinica:
+    image: mysql:8.0
+    container_name: mysql-clinica
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: clinica_db
+      MYSQL_USER: clinicahospitalar
+      MYSQL_PASSWORD: pshospitalar123
+    ports:
+      - "3308:3306"
+    volumes:
+      - mysql-clinica-data:/var/lib/mysql
+    networks:
+      ms.hospitalar:
+
+  mysql-cirurgico-exames:
+    image: mysql:8.0
+    container_name: mysql-cirurgico-exames
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: cirurgico_exames_db
+      MYSQL_USER: cclehospitalar
+      MYSQL_PASSWORD: pshospitalar123
+    ports:
+      - "3309:3306"
+    volumes:
+      - mysql-cirurgico-exames-data:/var/lib/mysql
+    networks:
+      ms.hospitalar:
+
+  mysql-pacientes:
+    image: mysql:8.0
+    container_name: mysql-pacientes
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: pacientes_db
+      MYSQL_USER: pacientesuser
+      MYSQL_PASSWORD: pshospitalar123
+    ports:
+      - "3310:3306"
+    volumes:
+      - mysql-pacientes-data:/var/lib/mysql
+    networks:
+      ms.hospitalar:
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:21.0.1
+    container_name: keycloak
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    ports:
+      - "8080:8080"
+    command: start-dev
+    networks:
+      ms.hospitalar:
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+      - "15692:15692"
+    environment:
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "-rabbitmq_prometheus tcp.port=15692 -rabbitmq_prometheus tcp.ip=0.0.0.0"
+    command: >
+      sh -c "rabbitmq-plugins enable rabbitmq_prometheus &&
+             rabbitmq-server && rabbitmq_management && rabbitmq_shovel && rabbitmq_shovel_management"
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "ping" ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      ms.hospitalar:
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    volumes:
+      - ./config/prometheus.yml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+    networks:
+      ms.hospitalar:
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    depends_on:
+      - prometheus
+    networks:
+      ms.hospitalar:
+
+  ms-gateway:
+    container_name: ms-gateway
+    build: ./gateway-hospitalar
+    ports:
+      - "8081:8081"
+    environment:
+      - SERVER_PORT=8081
+      - KEYCLOAK_URL=http://keycloak:8080/realms/main
+    depends_on:
+      - keycloak
+    networks:
+      ms.hospitalar:
+
+  ms-pacientes:
+    container_name: ms-pacientes
+    build: ./ms-paciente
+    ports:
+      - "8086:8086"
+    environment:
+      - SERVER_PORT=8086
+      - SERVER_ADDRESS=0.0.0.0
+      - DB_URL=jdbc:mysql://mysql-pacientes:3306/pacientes_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      - DB_USERNAME=pacientesuser
+      - DB_PASSWORD=pshospitalar123
+      - AGENDAMENTO_QUEUE=fila.agendamento
+      - AGENDAMENTO_RK=agendamento.*
+      - CIRURGICO_LAB_EXAMES_QUEUE=fila.cc.lab.ex
+      - CIRURGICO_LAB_EXAMES_RK=exame.*
+      - CLINICA_QUEUE=fila.clinica
+      - CLINICA_RK=consulta.*
+      - EXCHANGE_BROKER=exchange.api.hospitalar
+      - PACIENTE_QUEUE=fila.paciente
+      - PACIENTE_RK=paciente.*
+      - KEYCLOAK_AUTH_SERVER_URL=http://keycloak:8080/realms/main
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=guest
+      - SPRING_RABBITMQ_PASSWORD=guest
+    depends_on:
+      - mysql-pacientes
+      - rabbitmq
+    networks:
+      ms.hospitalar:
+
+  ms-clinica:
+    container_name: ms-clinica
+    build: ./ms-clinica
+    ports:
+      - "8083:8083"
+    environment:
+      - SERVER_PORT=8083
+      - SERVER_ADDRESS=0.0.0.0
+
+      - DB_URL=jdbc:mysql://mysql-clinica:3306/clinica_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      - DB_USERNAME=clinicahospitalar
+      - DB_PASSWORD=pshospitalar123
+
+      - KEYCLOAK_AUTH_SERVER_URL=http://keycloak:8080/realms/main
+
+      - AGENDAMENTO_QUEUE=fila.agendamento
+      - AGENDAMENTO_RK=agendamento.*
+      - CIRURGICO_LAB_EXAMES_QUEUE=fila.cc.lab.ex
+      - CIRURGICO_LAB_EXAMES_RK=exame.*
+      - CLINICA_QUEUE=fila.clinica
+      - CLINICA_RK=consulta.*
+      - EXCHANGE_BROKER=exchange.api.hospitalar
+      - PACIENTE_QUEUE=fila.paciente
+      - PACIENTE_RK=paciente.*
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=guest
+      - SPRING_RABBITMQ_PASSWORD=guest
+
+    depends_on:
+      - mysql-clinica
+      - rabbitmq
+    networks:
+      ms.hospitalar:
+
+  ms-exames:
+    container_name: ms-exames
+    build: ./ms-c-cirurgico-lab-exames
+    ports:
+      - "8082:8082"
+    environment:
+      - SERVER_PORT=8082
+      - SERVER_ADDRESS=0.0.0.0
+
+      - DB_URL=jdbc:mysql://mysql-cirurgico-exames:3306/cirurgico_exames_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      - DB_USERNAME=cclehospitalar
+      - DB_PASSWORD=pshospitalar123
+
+      - KEYCLOAK_AUTH_SERVER_URL=http://keycloak:8080/realms/main
+
+      - AGENDAMENTO_QUEUE=fila.agendamento
+      - AGENDAMENTO_RK=agendamento.*
+      - CIRURGICO_LAB_EXAMES_QUEUE=fila.cc.lab.ex
+      - CIRURGICO_LAB_EXAMES_RK=exame.*
+      - CLINICA_QUEUE=fila.clinica
+      - CLINICA_RK=consulta.*
+      - EXCHANGE_BROKER=exchange.api.hospitalar
+      - PACIENTE_QUEUE=fila.paciente
+      - PACIENTE_RK=paciente.*
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=guest
+      - SPRING_RABBITMQ_PASSWORD=guest
+
+    depends_on:
+      - mysql-cirurgico-exames
+      - rabbitmq
+    networks:
+      ms.hospitalar:
+
+  # 5. MS-CONSULTA
+  ms-consulta:
+    container_name: ms-consulta
+    build: ./ms-exames-consultas
+    ports:
+      - "8084:8084"
+    environment:
+      - SERVER_PORT=8084
+      - SERVER_ADDRESS=0.0.0.0
+
+      - DB_URL=jdbc:mysql://mysql-exames-consultas:3306/exames_consultas_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      - DB_USERNAME=echospitalar
+      - DB_PASSWORD=pshospitalar123
+
+      - KEYCLOAK_AUTH_SERVER_URL=http://keycloak:8080/realms/main
+      - AGENDAMENTO_QUEUE=fila.agendamento
+      - AGENDAMENTO_RK=agendamento.*
+      - CIRURGICO_LAB_EXAMES_QUEUE=fila.cc.lab.ex
+      - CIRURGICO_LAB_EXAMES_RK=exame.*
+      - CLINICA_QUEUE=fila.clinica
+      - CLINICA_RK=consulta.*
+      - EXCHANGE_BROKER=exchange.api.hospitalar
+      - PACIENTE_QUEUE=fila.paciente
+      - PACIENTE_RK=paciente.*
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=guest
+      - SPRING_RABBITMQ_PASSWORD=guest
+
+    depends_on:
+      - mysql-exames-consultas
+      - rabbitmq
+    networks:
+      ms.hospitalar:
+
+  ms-doencas:
+    container_name: ms-doencas
+    build: ./ms-doenca-sintomas
+    ports:
+      - "8085:8085"
+    environment:
+      - SERVER_PORT=8085
+      - SERVER_ADDRESS=0.0.0.0
+      - DB_URL=jdbc:mysql://mysql-doencas-sintomas:3306/exames_doenca_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true&useSSL=false
+      - DB_USERNAME=rdoencasintomaexame
+      - DB_PASSWORD=pshospitalar123
+      - AGENDAMENTO_QUEUE=fila.agendamento
+      - AGENDAMENTO_RK=agendamento.*
+      - CIRURGICO_LAB_EXAMES_QUEUE=fila.cc.lab.ex
+      - CIRURGICO_LAB_EXAMES_RK=exame.*
+      - CLINICA_QUEUE=fila.clinica
+      - CLINICA_RK=consulta.*
+      - EXCHANGE_BROKER=exchange.api.hospitalar
+      - PACIENTE_QUEUE=fila.paciente
+      - PACIENTE_RK=paciente.*
+      - KEYCLOAK_AUTH_SERVER_URL=http://keycloak:8080/realms/main
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_RABBITMQ_PORT=5672
+      - SPRING_RABBITMQ_USERNAME=guest
+      - SPRING_RABBITMQ_PASSWORD=guest
+
+    depends_on:
+      - mysql-doencas-sintomas
+      - rabbitmq
+    networks:
+      ms.hospitalar:
+
+volumes:
+  mysql-exames-consultas-data:
+  mysql-clinica-data:
+  mysql-cirurgico-exames-data:
+  mysql-pacientes-data:
+  mysql-doencas-sintomas-data:
+
+networks:
+  ms.hospitalar:
+    driver: bridge

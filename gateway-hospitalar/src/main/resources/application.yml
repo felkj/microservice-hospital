@@ -1,0 +1,123 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: gateway-hospitalar
+
+  cloud:
+    gateway:
+      default-filters:
+        - PreserveHostHeader
+
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins: "*"
+            allowedMethods: "*"
+            allowedHeaders: "*"
+
+      routes:
+        # ================= API ROUTES =================
+        - id: doencas-api
+          uri: http://ms-doencas:8085
+          predicates:
+            - Path=/api/doencas/**, /token
+
+        - id: clinica-api
+          uri: http://ms-clinica:8083
+          predicates:
+            - Path=/api/clinica/**, /api/medicos/**, /token
+
+        - id: procedimentos-api
+          uri: http://ms-exames:8082
+          predicates:
+            - Path=/api/procedimentos/**, /token
+
+        - id: exames-api
+          uri: http://ms-exames:8082
+          predicates:
+            - Path=/api/exames/**, /token
+
+        - id: consultas-api
+          uri: http://ms-consulta:8084
+          predicates:
+            - Path=/api/consulta/**, /token, /api/exames/**
+
+        - id: pacientes-api
+          uri: http://ms-pacientes:8086
+          predicates:
+            - Path=/api/pacientes/**, /token
+
+        - id: doencas-docs
+          uri: http://ms-doencas:8085
+          predicates:
+            - Path=/v3/api-docs/doencas
+          filters:
+            - RewritePath=/v3/api-docs/doencas, /v3/api-docs
+
+        - id: clinica-docs
+          uri: http://ms-clinica:8083
+          predicates:
+            - Path=/v3/api-docs/clinica
+          filters:
+            - RewritePath=/v3/api-docs/clinica, /v3/api-docs
+
+        - id: exames-docs
+          uri: http://ms-exames:8082
+          predicates:
+            - Path=/v3/api-docs/exames
+          filters:
+            - RewritePath=/v3/api-docs/exames, /v3/api-docs
+
+        - id: consultas-docs
+          uri: http://ms-consulta:8084
+          predicates:
+            - Path=/v3/api-docs/consultas
+          filters:
+            - RewritePath=/v3/api-docs/consultas, /v3/api-docs
+
+        - id: pacientes-docs
+          uri: http://ms-pacientes:8086
+          predicates:
+            - Path=/v3/api-docs/pacientes
+          filters:
+            - RewritePath=/v3/api-docs/pacientes, /v3/api-docs
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    urls:
+      - name: Gateway (Login/Auth)
+        url: /v3/api-docs
+
+      - name: Agendamentos
+        url: /v3/api-docs/consultas
+
+      - name: Exames & Procedimentos
+        url: /v3/api-docs/exames
+
+      - name: Pacientes
+        url: /v3/api-docs/pacientes
+
+      - name: Clínica
+        url: /v3/api-docs/clinica
+
+      - name: Doenças
+        url: /v3/api-docs/doencas
+
+keycloak:
+  url: http://localhost:8080/realms/main
+management:
+    endpoints:
+      web:
+        exposure:
+          include: health, info, prometheus, metrics
+    endpoint:
+      prometheus:
+        enabled: true
+      health:
+        show-details: always
+    metrics:
+      tags:
+        application: ${spring.application.name}

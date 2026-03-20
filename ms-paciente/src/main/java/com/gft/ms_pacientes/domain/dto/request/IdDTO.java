@@ -1,0 +1,4 @@
+package com.gft.ms_pacientes.domain.dto.request;
+
+public record IdDTO(String id) {
+}

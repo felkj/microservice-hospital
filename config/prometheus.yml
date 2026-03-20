@@ -1,0 +1,52 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: 'Api-Gateway'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['ms-gateway:8081']
+        labels:
+          application: 'api-gateway'
+
+  - job_name: 'centro-cirurgico-lab-exames'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['ms-exames:8082']
+        labels:
+          application: 'Centro-cirurgico-Lab-Exames'
+
+  - job_name: 'clinica'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['ms-clinica:8083']
+        labels:
+          application: 'clinica-service'
+
+  - job_name: 'agendamento'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['ms-consulta:8084']
+        labels:
+          application: 'agendamento'
+
+  - job_name: 'doenca-sintomas'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['host.docker.internal:8085']
+        labels:
+          application: 'doenca-sintomas'
+
+  - job_name: 'paciente'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: ['ms-pacientes:8086']
+        labels:
+          application: 'ms-paciente'
+
+  - job_name: 'RabbitMQ'
+    metrics_path: '/metrics'
+    static_configs:
+      - targets: ['host.docker.internal:15692']
+        labels:
+          application: 'RabbitMQ'
